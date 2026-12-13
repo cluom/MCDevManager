@@ -71,7 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.lemon.mcdevmanagermp.data.db.entity.EcoFeeRecordEntity
+import com.lemon.mcdevmanagermp.data.db.dao.EcoFeeRating
 import com.lemon.mcdevmanagermp.data.repository.isEcoFeeReverseSupported
 import com.lemon.mcdevmanagermp.data.repository.monthKey
 import com.lemon.mcdevmanagermp.data.repository.parseMonthKey
@@ -83,9 +83,12 @@ import com.lemon.mcdevmanagermp.ui.components.FinanceBadgeTone
 import com.lemon.mcdevmanagermp.ui.components.FinanceKeyValueRow
 import com.lemon.mcdevmanagermp.ui.components.FinanceMetricTile
 import com.lemon.mcdevmanagermp.ui.components.FinanceStatusBadge
+import com.lemon.mcdevmanagermp.ui.components.IncomeVisibilityToggleButton
+import com.lemon.mcdevmanagermp.ui.components.LocalIncomePrivacy
 import com.lemon.mcdevmanagermp.ui.components.formatCurrency
 import com.lemon.mcdevmanagermp.ui.components.formatCurrencyString
 import com.lemon.mcdevmanagermp.ui.components.formatDisplayMonth
+import com.lemon.mcdevmanagermp.ui.components.maskIncome
 import com.lemon.mcdevmanagermp.ui.components.resolveColors
 import com.lemon.mcdevmanagermp.ui.components.tabularNumbers
 import com.lemon.mcdevmanagermp.ui.pages.income.components.statusBadgeTone
@@ -119,6 +122,7 @@ internal fun IncomeDetailTopBar(
         collapseFraction = collapseFraction,
         onBack = onBack,
         actions = {
+            IncomeVisibilityToggleButton()
             IconButton(
                 onClick = onRefresh,
                 enabled = !isLoading
@@ -338,6 +342,7 @@ internal fun ProfitHeroSummaryCard(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
             )
             // 顶部主视觉区：纯色 primaryContainer + onPrimaryContainer
+            val isIncomeHidden = LocalIncomePrivacy.current.isHidden
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -352,7 +357,7 @@ internal fun ProfitHeroSummaryCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Image(
                             painter = painterResource(Res.drawable.ic_money),
@@ -376,7 +381,7 @@ internal fun ProfitHeroSummaryCard(
                 }
 
                 Text(
-                    text = profitData.totalProfit.formatCurrency(),
+                    text = profitData.totalProfit.formatCurrency().maskIncome(isIncomeHidden),
                     style = MaterialTheme.typography.headlineMedium.tabularNumbers(),
                     fontWeight = FontWeight.Bold,
                     color = colors.onPrimaryContainer
@@ -399,7 +404,7 @@ internal fun ProfitHeroSummaryCard(
                                 color = colors.onPrimaryContainer.copy(alpha = 0.78f)
                             )
                             Text(
-                                text = afterTaxProfit.formatCurrency(),
+                                text = afterTaxProfit.formatCurrency().maskIncome(isIncomeHidden),
                                 style = MaterialTheme.typography.titleMedium.tabularNumbers(),
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onPrimaryContainer
@@ -415,7 +420,7 @@ internal fun ProfitHeroSummaryCard(
                                 color = colors.onPrimaryContainer.copy(alpha = 0.78f)
                             )
                             Text(
-                                text = "-${taxAmount.formatCurrency()}",
+                                text = "-${taxAmount.formatCurrency()}".maskIncome(isIncomeHidden),
                                 style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.onPrimaryContainer.copy(alpha = if (taxAmount > 0.0) 0.92f else 0.72f)
@@ -512,14 +517,14 @@ internal fun ProfitHeroSummaryCard(
                     ) {
                         FinanceMetricTile(
                             label = "月总流水",
-                            value = (profitData.sumProfit / 100.0).formatCurrency(),
+                            value = (profitData.sumProfit / 100.0).formatCurrency().maskIncome(isIncomeHidden),
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                         FinanceMetricTile(
                             label = "开发者分成",
-                            value = developerShareRmb.formatCurrency(),
+                            value = developerShareRmb.formatCurrency().maskIncome(isIncomeHidden),
                             subLabel = if (totalShareReturn > 0.0) {
-                                "含返还 ${totalShareReturn.formatCurrency()}"
+                                "含返还 ${totalShareReturn.formatCurrency().maskIncome(isIncomeHidden)}"
                             } else null,
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
@@ -530,12 +535,12 @@ internal fun ProfitHeroSummaryCard(
                     ) {
                         FinanceMetricTile(
                             label = "模组激励合计",
-                            value = subsidyTotal.formatCurrency(),
+                            value = subsidyTotal.formatCurrency().maskIncome(isIncomeHidden),
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                         FinanceMetricTile(
                             label = "流水激励",
-                            value = profitData.profitSubsidy.formatCurrency(),
+                            value = profitData.profitSubsidy.formatCurrency().maskIncome(isIncomeHidden),
                             subLabel = if (profitData.subsidyPercent > 0.0) {
                                 "分成返还 ${(profitData.subsidyPercent * 100).toInt()}%"
                             } else null,
@@ -564,6 +569,7 @@ internal fun EcoFeeReverseCard(
     settlement: IncomeVO?,
     isSettlementLoading: Boolean,
     settlementError: String?,
+    needsReview: Boolean,
     dataReady: Boolean,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
@@ -573,7 +579,7 @@ internal fun EcoFeeReverseCard(
     val referenceRate = profitData.ecosystemFeeRatio ?: ECO_FEE_RATE
     val ecoFeeRate = remember(selectedMonth, profitData, settlement, dataReady) {
         if (!isSupportedMonth || !dataReady || !profitData.isFlowComplete || settlement == null) null
-        else profitData.reverseEcoFeeRate(settlement.reverseInputIncome)
+        else settlement.reverseInputIncome?.let { profitData.reverseEcoFeeRate(it) }
     }
 
     Card(
@@ -610,6 +616,16 @@ internal fun EcoFeeReverseCard(
                 return@Card
             }
 
+            if (needsReview) {
+                InlineToneBox(
+                    message = "历史生态费率待复核",
+                    tone = FinanceBadgeTone.TERTIARY,
+                    isAlert = true,
+                    actionText = "重试",
+                    onAction = onRetry
+                )
+                return@Card
+            }
             if (!dataReady) return@Card
 
             when {
@@ -715,9 +731,10 @@ internal fun EcoFeeReverseCard(
                             )
                         }
 
+                        val isIncomeHidden = LocalIncomePrivacy.current.isHidden
                         FinanceMetricTile(
                             label = "实际生态费",
-                            value = actualFeeAmount.formatCurrency(),
+                            value = actualFeeAmount.formatCurrency().maskIncome(isIncomeHidden),
                             subLabel = "预估基准 ${(referenceRate * 100).formatDecimal(4)}%",
                             modifier = Modifier.weight(1f).fillMaxHeight()
                         )
@@ -730,6 +747,7 @@ internal fun EcoFeeReverseCard(
                     )
 
                     // 账目对照表
+                    val isIncomeHidden = LocalIncomePrivacy.current.isHidden
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -740,20 +758,20 @@ internal fun EcoFeeReverseCard(
                     ) {
                         FinanceKeyValueRow(
                             label = "税前实际收益",
-                            value = settlement.income.formatCurrencyString(),
+                            value = settlement.income.formatCurrencyString().maskIncome(isIncomeHidden),
                             bold = true
                         )
                         val playPlan = settlement.playPlanIncome.toDoubleOrNull() ?: 0.0
                         if (playPlan > 0.0) {
                             FinanceKeyValueRow(
                                 label = "剔除畅玩计划",
-                                value = "-${playPlan.formatCurrency()}",
+                                value = "-${playPlan.formatCurrency()}".maskIncome(isIncomeHidden),
                                 valueColor = colors.onSurfaceVariant
                             )
                         }
                         FinanceKeyValueRow(
                             label = "预估总收益",
-                            value = profitData.totalProfit.formatCurrency()
+                            value = profitData.totalProfit.formatCurrency().maskIncome(isIncomeHidden)
                         )
                         FinanceKeyValueRow(
                             label = "预估生态费率",
@@ -906,15 +924,16 @@ private fun InlineInfoBox(message: String) {
  */
 @Composable
 internal fun EcoFeeHistoryCard(
-    history: List<EcoFeeRecordEntity>,
+    history: List<EcoFeeRating>,
     selectedMonth: ProfitMonth,
     onSelectMonth: (ProfitMonth) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
     val selectedKey = remember(selectedMonth) { monthKey(selectedMonth) }
-    val avgRate = remember(history) {
-        val rates = history.mapNotNull { it.ecoFeeRate }
+    val confirmed = remember(history) { history.filterNot { it.needsReview } }
+    val avgRate = remember(confirmed) {
+        val rates = confirmed.mapNotNull { it.ecoFeeRate }
         if (rates.isEmpty()) null else rates.average()
     }
 
@@ -963,14 +982,14 @@ internal fun EcoFeeHistoryCard(
                 InlineInfoBox("暂无记录，结算单出账后浏览对应月份将自动反推并保存")
             } else {
                 // 最近最多 8 个月的趋势柱状图（按时间正序）
-                val chartRecords = remember(history) {
-                    history.take(8).reversed()
+                if (confirmed.isNotEmpty()) {
+                    val chartRecords = remember(confirmed) { confirmed.take(8).reversed() }
+                    EcoFeeTrendChart(
+                        records = chartRecords,
+                        selectedKey = selectedKey,
+                        onSelectMonth = onSelectMonth
+                    )
                 }
-                EcoFeeTrendChart(
-                    records = chartRecords,
-                    selectedKey = selectedKey,
-                    onSelectMonth = onSelectMonth
-                )
 
                 // 历史明细列表（支持点击跳转）
                 Column(
@@ -1039,19 +1058,21 @@ internal fun EcoFeeHistoryCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                record.ecoFeeAmount?.let { feeAmount ->
+                                val isIncomeHidden = LocalIncomePrivacy.current.isHidden
+                                record.ecoFeeAmount?.takeUnless { record.needsReview }?.let { feeAmount ->
                                     Text(
-                                        text = feeAmount.formatCurrency(),
+                                        text = feeAmount.formatCurrency().maskIncome(isIncomeHidden),
                                         style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                                         color = subColor
                                     )
                                 }
                                 Text(
-                                    text = "${(rate * 100).formatDecimal(2)}%",
+                                    text = if (record.needsReview) "待复核" else "${(rate * 100).formatDecimal(2)}%",
                                     style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                     fontWeight = FontWeight.Bold,
                                     color = when {
                                         isCurrent -> colors.onSecondaryContainer
+                                        record.needsReview -> colors.tertiary
                                         rate > ECO_FEE_RATE -> colors.tertiary
                                         else -> colors.primary
                                     }
@@ -1070,7 +1091,7 @@ internal fun EcoFeeHistoryCard(
  */
 @Composable
 private fun EcoFeeTrendChart(
-    records: List<EcoFeeRecordEntity>,
+    records: List<EcoFeeRating>,
     selectedKey: String,
     onSelectMonth: (ProfitMonth) -> Unit
 ) {
@@ -1268,13 +1289,14 @@ internal fun ActualModuleSummaryCard(
             }
 
             // 三列核心对账指标
+            val isIncomeHidden = LocalIncomePrivacy.current.isHidden
             Row(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FinanceMetricTile(
                     label = "模组实际合计",
-                    value = summary.modulesTotalIncome.formatCurrency(),
+                    value = summary.modulesTotalIncome.formatCurrency().maskIncome(isIncomeHidden),
                     labelColor = colors.onPrimaryContainer.copy(alpha = 0.8f),
                     valueColor = colors.onPrimaryContainer,
                     containerColor = colors.primaryContainer,
@@ -1282,12 +1304,12 @@ internal fun ActualModuleSummaryCard(
                 )
                 FinanceMetricTile(
                     label = "结算税前实际",
-                    value = summary.settlementIncome.formatCurrency(),
+                    value = summary.settlementIncome.formatCurrency().maskIncome(isIncomeHidden),
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 FinanceMetricTile(
                     label = "结算实收净额",
-                    value = summary.settlementNetIncome.formatCurrency(),
+                    value = summary.settlementNetIncome.formatCurrency().maskIncome(isIncomeHidden),
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }
@@ -1343,9 +1365,9 @@ internal fun ActualModuleSummaryCard(
                                 )
                                 val subParts = buildString {
                                     append("占比 ${(item.incomeShare * 100).formatDecimal(1)}%")
-                                    append(" · 分成 ${item.actualDeveloperShare.formatCurrency()}")
+                                    append(" · 分成 ${item.actualDeveloperShare.formatCurrency().maskIncome(isIncomeHidden)}")
                                     if (item.subsidyAmount > 0.0) {
-                                        append(" + 激励 ${item.subsidyAmount.formatCurrency()}")
+                                        append(" + 激励 ${item.subsidyAmount.formatCurrency().maskIncome(isIncomeHidden)}")
                                     }
                                 }
                                 Text(
@@ -1359,7 +1381,7 @@ internal fun ActualModuleSummaryCard(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = item.actualTotalIncome.formatCurrency(),
+                                    text = item.actualTotalIncome.formatCurrency().maskIncome(isIncomeHidden),
                                     style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
                                     fontWeight = FontWeight.Bold,
                                     color = colors.primary
@@ -1367,7 +1389,7 @@ internal fun ActualModuleSummaryCard(
                                 val delta = item.deltaFromEstimate
                                 if (kotlin.math.abs(delta) >= 0.005) {
                                     Text(
-                                        text = "较预估 ${delta.formatCurrency(showPlusSign = true)}",
+                                        text = "较预估 ${delta.formatCurrency(showPlusSign = true).maskIncome(isIncomeHidden)}",
                                         style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                                         color = if (delta >= 0.0) colors.onSurfaceVariant else colors.tertiary
                                     )
@@ -1400,14 +1422,14 @@ internal fun ActualModuleSummaryCard(
                     if (summary.profitSubsidy > 0.0) {
                         FinanceKeyValueRow(
                             label = "流水激励",
-                            value = summary.profitSubsidy.formatCurrency(showPlusSign = true),
+                            value = summary.profitSubsidy.formatCurrency(showPlusSign = true).maskIncome(isIncomeHidden),
                             valueColor = colors.onSurface
                         )
                     }
                     if (summary.playPlanIncome > 0.0) {
                         FinanceKeyValueRow(
                             label = "畅玩计划收益",
-                            value = summary.playPlanIncome.formatCurrency(showPlusSign = true),
+                            value = summary.playPlanIncome.formatCurrency(showPlusSign = true).maskIncome(isIncomeHidden),
                             valueColor = colors.onSurface
                         )
                     }
@@ -1416,7 +1438,7 @@ internal fun ActualModuleSummaryCard(
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
                 FinanceKeyValueRow(
                     label = "税前实际合计",
-                    value = summary.settlementIncome.formatCurrency(),
+                    value = summary.settlementIncome.formatCurrency().maskIncome(isIncomeHidden),
                     valueColor = colors.primary,
                     bold = true
                 )
@@ -1454,6 +1476,7 @@ internal fun ModuleIncomeCard(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
+    val isIncomeHidden = LocalIncomePrivacy.current.isHidden
     val flowShare = if (totalFlowIncome > 0.0) {
         (module.flowIncome / totalFlowIncome).coerceIn(0.0, 1.0)
     } else 0.0
@@ -1507,14 +1530,14 @@ internal fun ModuleIncomeCard(
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = module.totalIncome.formatCurrency(),
+                        text = module.totalIncome.formatCurrency().maskIncome(isIncomeHidden),
                         style = MaterialTheme.typography.titleSmall.tabularNumbers(),
                         fontWeight = FontWeight.Bold,
                         color = colors.primary
                     )
                     if (actualItem != null && kotlin.math.abs(actualItem.deltaFromEstimate) >= 0.005) {
                         Text(
-                            text = "预估 ${actualItem.estimatedTotalIncome.formatCurrency()}",
+                            text = "预估 ${actualItem.estimatedTotalIncome.formatCurrency().maskIncome(isIncomeHidden)}",
                             style = MaterialTheme.typography.labelSmall.tabularNumbers(),
                             color = colors.onSurfaceVariant
                         )
@@ -1564,13 +1587,13 @@ internal fun ModuleIncomeCard(
             ) {
                 FinanceMetricTile(
                     label = "流水收益",
-                    value = module.flowIncome.formatCurrency(),
+                    value = module.flowIncome.formatCurrency().maskIncome(isIncomeHidden),
                     containerColor = colors.surfaceContainerHighest,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
                 FinanceMetricTile(
                     label = if (actualItem != null) "实际开发者分成" else "开发者分成",
-                    value = module.developerShare.formatCurrency(),
+                    value = module.developerShare.formatCurrency().maskIncome(isIncomeHidden),
                     containerColor = colors.surfaceContainerHighest,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
@@ -1589,14 +1612,14 @@ internal fun ModuleIncomeCard(
                     if (module.shareReturn > 0.0) {
                         FinanceKeyValueRow(
                             label = if (actualItem != null) "其中实际分成返还" else "其中分成返还",
-                            value = module.shareReturn.formatCurrency(),
+                            value = module.shareReturn.formatCurrency().maskIncome(isIncomeHidden),
                             valueColor = colors.tertiary
                         )
                     }
                     if (module.subsidyAmount > 0.0) {
                         FinanceKeyValueRow(
                             label = "模组激励",
-                            value = module.subsidyAmount.formatCurrency(showPlusSign = true),
+                            value = module.subsidyAmount.formatCurrency(showPlusSign = true).maskIncome(isIncomeHidden),
                             valueColor = colors.primary,
                             bold = true
                         )

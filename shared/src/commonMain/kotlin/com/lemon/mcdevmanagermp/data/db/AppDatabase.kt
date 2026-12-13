@@ -31,7 +31,7 @@ import com.lemon.mcdevmanagermp.data.db.entity.PromotionTemplateEntity
         EcoFeeRecordEntity::class,
         ArchivedWorkEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -58,8 +58,13 @@ internal fun RoomDatabase.Builder<AppDatabase>.addAppDatabaseMigrations() = addM
     MIGRATION_7_8,
     MIGRATION_8_9,
     MIGRATION_9_10,
-    MIGRATION_10_11
-)
+    MIGRATION_10_11,
+    MIGRATION_11_12
+).addCallback(object : RoomDatabase.Callback() {
+    override fun onOpen(connection: SQLiteConnection) {
+        connection.execSQL(CREATE_ECO_FEE_REVIEW_TABLE_SQL)
+    }
+})
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(connection: SQLiteConnection) {
@@ -240,6 +245,36 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
         connection.execSQL(CREATE_ARCHIVED_WORK_TABLE_SQL)
     }
 }
+
+// 定制版 v11 已有分账表，上游预览 v11 则有 needsReview 列，兼容两种来源。
+internal val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.ensureAccountCredentialColumns()
+        connection.ensureProfitSharingTables()
+        val hasReviewColumn = connection.prepare(
+            "SELECT 1 FROM pragma_table_info('eco_fee_record') WHERE name = 'needsReview'"
+        ).use { it.step() }
+        if (!hasReviewColumn) return
+        connection.execSQL(CREATE_ECO_FEE_REVIEW_TABLE_SQL)
+        connection.execSQL(
+            """
+            INSERT OR IGNORE INTO eco_fee_review (accountKey, dataMonth)
+            SELECT accountKey, dataMonth FROM eco_fee_record
+            WHERE ecoFeeRate IS NOT NULL AND needsReview <> 0
+            """.trimIndent()
+        )
+        connection.execSQL("ALTER TABLE eco_fee_record DROP COLUMN needsReview")
+    }
+}
+
+// 复核状态单独存放，不改变原有费率快照结构。
+private const val CREATE_ECO_FEE_REVIEW_TABLE_SQL = """
+    CREATE TABLE IF NOT EXISTS eco_fee_review (
+      accountKey TEXT NOT NULL,
+      dataMonth TEXT NOT NULL,
+      PRIMARY KEY (accountKey, dataMonth)
+    )
+"""
 
 private const val CREATE_ECO_FEE_RECORD_TABLE_SQL = """
     CREATE TABLE IF NOT EXISTS eco_fee_record (

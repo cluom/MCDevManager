@@ -215,9 +215,11 @@ fun getDeveloperProfit(profit: Double, subsidyPercent: Double, ecosystemFeeRatio
 
 fun ProfitData.reverseEcoFeeRate(actualIncome: Double): Double? {
     if (!isFlowComplete) return null
-    // developerProfit 已按 ECO_FEE_RATE 扣过生态费，先还原为"零生态费"时的分成（元）
-    val shareWithoutFee = moduleDiamonds.values.sumOf { getDeveloperProfit(it, subsidyPercent, 0.0) } * exchangeRate
-    if (shareWithoutFee <= 0.0) return null
+    // 旧账单可能只保存汇总。逐模组数据存在时用原始钻石，避免重复扣减上期费率。
+    val shareWithoutFee = if (moduleDiamonds.isEmpty()) {
+        developerProfit / (1 - (ecosystemFeeRatio ?: ECO_FEE_RATE)) * exchangeRate
+    } else moduleDiamonds.values.sumOf { getDeveloperProfit(it, subsidyPercent, 0.0) } * exchangeRate
+    if (!shareWithoutFee.isFinite() || shareWithoutFee <= 0.0) return null
     val fixedSubsidy = subsidyProfit.values.sum() + profitSubsidy
     return 1 - (actualIncome - fixedSubsidy) / shareWithoutFee
 }

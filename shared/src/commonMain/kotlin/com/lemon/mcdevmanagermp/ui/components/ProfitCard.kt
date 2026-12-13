@@ -82,6 +82,7 @@ fun ProfitCard(
     onManageSharing: (() -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
+    val isIncomeHidden = LocalIncomePrivacy.current.isHidden
     val estimatedSettlement = if (profitData.hasIncome && profitData.settlement == null) {
         profitPeriod?.estimateSettlement(profitData.totalProfit)
     } else null
@@ -163,19 +164,19 @@ fun ProfitCard(
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = if (profitData.hasIncome) profitData.totalProfit.formatDecimal(2) else "—",
+                            text = if (profitData.hasIncome) profitData.totalProfit.formatDecimal(2).maskIncome(isIncomeHidden) else "—",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = colors.primary
                         )
                         if (showTaxEstimate || profitData.settlement != null) Text(
-                            text = if (profitData.hasIncome) "税后净收益 ${profitData.netIncome.formatDecimal(2)}" else "等待账单",
+                            text = if (profitData.hasIncome) "税后净收益 ${profitData.netIncome.formatDecimal(2).maskIncome(isIncomeHidden)}" else "等待账单",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
                         estimatedSettlement?.let { estimate ->
                             Text(
-                                text = "预计结算 ${estimate.formatDecimal(2)}",
+                                text = "预计结算 ${estimate.formatDecimal(2).maskIncome(isIncomeHidden)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                                 color = colors.primary
@@ -236,7 +237,7 @@ fun ProfitCard(
                                 modifier = Modifier.weight(1f),
                                 color = colors.surfaceContainerHighest,
                                 rows = listOf(
-                                    "流水激励" to "${profitData.profitSubsidy.toInt()}"
+                                    "流水激励" to "${profitData.profitSubsidy.toInt()}".maskIncome(isIncomeHidden)
                                 )
                             )
                             DetailSection(
@@ -248,7 +249,7 @@ fun ProfitCard(
                             )
                         }
 
-                        profitData.allocationNotice()?.let { notice ->
+                        profitData.allocationNotice()?.takeUnless { isIncomeHidden }?.let { notice ->
                             Text(notice, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         allocationSummary?.takeIf { profitData.hasIncome }?.let { summary ->
@@ -456,7 +457,7 @@ private fun DetailRow(
             color = labelColor
         )
         Text(
-            text = value,
+            text = value.maskIncome(LocalIncomePrivacy.current.isHidden),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = valueColor

@@ -1,6 +1,7 @@
 package com.lemon.mcdevmanagermp
 
 import com.lemon.mcdevmanagermp.data.vo.netease.comment.CommentData
+import com.lemon.mcdevmanagermp.data.vo.netease.comment.DeveloperReplyData
 import com.lemon.mcdevmanagermp.domain.lottery.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,6 +74,14 @@ class GiftCommentRepliesTest {
             .run(result, "已赠送", "奖品", 1, { true }, onRecord = records::add, onProgress = { _, _ -> })
         assertEquals(0, sent)
         assertEquals(listOf(GiftReplyStatus.SKIPPED_EXISTING, GiftReplyStatus.SKIPPED_MISSING), records.map { it.status })
+    }
+
+    @Test fun skipsDeveloperReplyEvenWithoutReplyId() = runTest {
+        val fresh = comments().map { it.copy(developerReply = listOf(DeveloperReplyData(comment = "已回复"))) }
+        val records = mutableListOf<GiftReplyRecord>()
+        GiftCommentReplyBatch(MemoryGiftReplyLedger(), { fresh }, { sender { _, _ -> error("不应发送") } }, 0)
+            .run(result(), "已赠送", "奖品", 1, { true }, onRecord = records::add, onProgress = { _, _ -> })
+        assertEquals(List(2) { GiftReplyStatus.SKIPPED_EXISTING }, records.map { it.status })
     }
 
     @Test fun uncertainResponseStopsAndIsNotAutomaticallyRetried() = runTest {

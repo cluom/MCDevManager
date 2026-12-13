@@ -15,7 +15,7 @@ internal fun applyUpstreamSettlement(month: ProfitMonth, estimate: ProfitData, b
         ?: return estimate
     val total = bill.income.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: return estimate
     val net = bill.monthlyNetIncome.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: return estimate
-    val rate = estimate.reverseEcoFeeRate(bill.reverseInputIncome)?.takeIf { it.isFinite() && it in 0.0..1.0 }
+    val rate = bill.reverseInputIncome?.let { estimate.reverseEcoFeeRate(it) }?.takeIf { it.isFinite() && it in 0.0..1.0 }
     val recalculated = calculateProfit(estimate.moduleDiamonds, estimate.moduleNames, rate)
     return recalculated.copy(
         emeraldModDiamonds = estimate.emeraldModDiamonds,

@@ -1,18 +1,19 @@
 package com.lemon.mcdevmanagermp.domain.main
 
+import com.lemon.mcdevmanagermp.data.common.AppContext
 import com.lemon.mcdevmanagermp.data.common.NetworkState
 import com.lemon.mcdevmanagermp.data.consts.CookiesExpiredException
 import com.lemon.mcdevmanagermp.data.consts.LoginException
+import com.lemon.mcdevmanagermp.data.consts.enums.PriceTypeEnum
+import com.lemon.mcdevmanagermp.data.repository.EcoFeeRecordRepository
+import com.lemon.mcdevmanagermp.data.repository.EcoFeeSaveResult
+import com.lemon.mcdevmanagermp.data.repository.EcoFeeSettlements
+import com.lemon.mcdevmanagermp.data.repository.isEcoFeeReverseSupported
 import com.lemon.mcdevmanagermp.data.vo.netease.analyze.ResAnalyzeData
-import com.lemon.mcdevmanagermp.data.vo.netease.income.IncomeVO
 import com.lemon.mcdevmanagermp.data.vo.netease.user.LevelInfoVO
 import com.lemon.mcdevmanagermp.data.vo.netease.user.OverviewVO
 import com.lemon.mcdevmanagermp.data.vo.netease.user.UserInfoVO
 import com.lemon.mcdevmanagermp.domain.income.IncomeRepository
-import com.lemon.mcdevmanagermp.data.consts.enums.PriceTypeEnum
-import com.lemon.mcdevmanagermp.data.repository.EcoFeeRecordRepository
-import com.lemon.mcdevmanagermp.data.repository.isEcoFeeReverseSupported
-import com.lemon.mcdevmanagermp.data.repository.parseMonthKey
 import com.lemon.mcdevmanagermp.utils.calculateProfit
 import com.lemon.mcdevmanagermp.utils.ECO_FEE_RATE
 import com.lemon.mcdevmanagermp.domain.analyze.AnalyzeRepository
@@ -24,8 +25,9 @@ import com.lemon.mcdevmanagermp.domain.user.UserRepository
 import com.lemon.mcdevmanagermp.utils.ProfitData
 import com.lemon.mcdevmanagermp.utils.Logger
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -124,14 +126,14 @@ private data class ComponentDiamondData(
     val isComplete: Boolean = true
 )
 
-class MainUseCase(
+class MainUseCase internal constructor(
     private val userRepository: UserRepository,
     private val analyzeRepository: AnalyzeRepository,
     private val getResourceListUseCase: GetResourceListUseCase,
     private val incomeRepository: IncomeRepository? = null,
-    private val profitSharingRepository: ProfitSharingRepository? = null
+    private val profitSharingRepository: ProfitSharingRepository? = null,
+    private val ecoFeeRecordRepository: EcoFeeRecordRepository = EcoFeeRecordRepository.INSTANCE
 ) {
-    private val ecoFeeRecordRepository get() = EcoFeeRecordRepository.INSTANCE
     suspend fun loadDashboard(): MainDashboardData = coroutineScope {
         val userInfoDeferred = async { userRepository.getUserInfo() }
         val overviewDeferred = async { userRepository.getOverview() }
@@ -152,7 +154,17 @@ class MainUseCase(
         includeLastMonth: Boolean,
         includeNextMonth: Boolean
     ): ProfitResult = coroutineScope {
-        val billsDeferred = async { loadSettlementBills() }
+        val account = AppContext.currentAccount?.takeIf { it.nickname == accountKey }
+        val billsDeferred = async {
+            if (account == null || incomeRepository == null) return@async null
+            when (val result = ecoFeeRecordRepository.fetchSettlements(account) { incomeRepository.getIncome("pe") }) {
+                is NetworkState.Success -> result.data
+                is NetworkState.Error -> {
+                    Logger.e("收益速算的官方账单加载失败", result.e)
+                    null
+                }
+            }
+        }
         val currentMonth = ProfitMonth(year, month)
         val thisMonthDeferred = async {
             currentMonth to getOneMonthComponentDiamonds(currentMonth.year, currentMonth.month)
@@ -173,23 +185,20 @@ class MainUseCase(
         val (thisMonth, thisMonthData) = thisMonthDeferred.await()
         val lastMonthResult = lastMonthDeferred?.await()
         val nextMonthResult = nextMonthDeferred?.await()
-        val (bills, billError) = billsDeferred.await()
+        val batch = billsDeferred.await()
+        val bills = batch?.bills?.uniqueByMonth?.values.orEmpty().toList()
         // 同一轮先补齐上期费率，避免首页先算完、后台同步完成后却仍显示 30%。
         val previousMonths = listOfNotNull(thisMonth, lastMonthResult?.first, nextMonthResult?.first)
             .map { it.shift(-1) }.toSet()
-        if (accountKey.isNotBlank()) {
-            syncEcoFeeRecords(accountKey, bills.filter {
-                it.platform == "pe" && parseMonthKey(it.dataMonth) in previousMonths
-            }, today)
-        }
-        val rates = if (accountKey.isBlank()) emptyMap() else
-            ecoFeeRecordRepository.getRated(accountKey).associate { it.dataMonth to it.ecoFeeRate }
+        if (batch != null) syncEcoFeeRecords(batch, today, previousMonths)
+        val rates = if (account == null) emptyMap() else
+            ecoFeeRecordRepository.getRated(accountKey).filterNot { it.needsReview }.associate { it.dataMonth to it.ecoFeeRate }
         suspend fun profit(target: ProfitMonth, data: MonthDiamondData): ProfitData {
             val estimate = calculateProfit(data.moduleDiamonds, data.moduleNames, ECO_FEE_RATE)
                 .copy(emeraldModDiamonds = data.emeraldModDiamonds, isFlowComplete = data.isComplete)
-            val snapshot = if (accountKey.isNotBlank() && isMonthClosed(target, today)) {
+            val snapshot = if (account != null && isMonthClosed(target, today)) {
                 ecoFeeRecordRepository.getSnapshot(accountKey, target)
-                    ?: estimate.also { ecoFeeRecordRepository.saveSnapshot(accountKey, target, it) }
+                    ?: ecoFeeRecordRepository.saveSnapshot(account, target, estimate) ?: estimate
             } else estimate
             return applyUpstreamSettlement(target, estimateWithPreviousPeriod(target, snapshot, rates), bills)
         }
@@ -210,30 +219,11 @@ class MainUseCase(
         )
     }
 
-    suspend fun computeMonthProfit(year: Int, month: Int): ProfitData = coroutineScope {
-        if (incomeRepository == null) return@coroutineScope computeEstimatedMonthProfit(year, month)
-        val billsDeferred = async { loadSettlementBills() }
-        val data = getOneMonthComponentDiamonds(year, month)
-        val (bills, billError) = billsDeferred.await()
-        val estimate = calculateProfit(data.moduleDiamonds, data.moduleNames, ECO_FEE_RATE)
-            .copy(emeraldModDiamonds = data.emeraldModDiamonds, isFlowComplete = data.isComplete)
-        applyUpstreamSettlement(ProfitMonth(year, month), estimate, bills)
-    }
-
-    suspend fun computeEstimatedMonthProfit(year: Int, month: Int): ProfitData {
+    suspend fun computeMonthProfit(year: Int, month: Int): ProfitData {
         val data = getOneMonthComponentDiamonds(year, month)
         return calculateProfit(data.moduleDiamonds, data.moduleNames, ECO_FEE_RATE)
             .copy(emeraldModDiamonds = data.emeraldModDiamonds, isFlowComplete = data.isComplete)
     }
-
-    private suspend fun loadSettlementBills(): Pair<List<IncomeVO>, String?> =
-        when (val result = requireNotNull(incomeRepository).getIncome("all")) {
-            is NetworkState.Success -> result.data?.incomes.orEmpty() to null
-            is NetworkState.Error -> {
-                Logger.e("收益速算的官方账单加载失败", result.e)
-                emptyList<IncomeVO>() to "官方账单获取失败，请刷新重试；暂不使用固定费率估算"
-            }
-        }
 
     suspend fun calculateAllocation(
         accountKey: String,
@@ -352,33 +342,37 @@ class MainUseCase(
             )
         }
 
+    /**
+     * 用当前账号可确认的结算单复核历史费率。
+     * 首次计算且无快照的月份使用当月完整流水。
+     */
     internal suspend fun syncEcoFeeRecords(
-        accountKey: String,
-        settlements: List<IncomeVO>,
-        today: LocalDate
+        settlements: EcoFeeSettlements,
+        today: LocalDate,
+        onlyMonths: Set<ProfitMonth>? = null
     ): List<ProfitMonth> {
-        if (accountKey.isBlank()) return emptyList()
-        val pending = settlements.mapNotNull { settlement ->
-            val month = parseMonthKey(settlement.dataMonth) ?: return@mapNotNull null
-            if (!isEcoFeeReverseSupported(month)) return@mapNotNull null
-            if (ecoFeeRecordRepository.matchesSettlement(accountKey, month, settlement)) null else month to settlement
-        }
-        if (pending.isEmpty()) return emptyList()
+        val account = settlements.account
+        if (AppContext.currentAccount != account) return emptyList()
 
-        // 逐月串行：同一账号写同一张表，且每月的流水请求本身已是并发发起的
-        return pending.mapNotNull { (month, settlement) ->
-            val cached = ecoFeeRecordRepository.getSnapshot(accountKey, month)
-            val profitData = cached ?: computeEstimatedMonthProfit(month.year, month.month)
-            // 已截止月份实时计算后补存快照，后续无需重复请求
-            if (cached == null && isMonthClosed(month, today)) {
-                ecoFeeRecordRepository.saveSnapshot(accountKey, month, profitData)
+        val saved = mutableListOf<ProfitMonth>()
+        for (month in settlements.bills.uniqueByMonth.keys.filter(::isEcoFeeReverseSupported)) {
+            if (onlyMonths != null && month !in onlyMonths) continue
+            currentCoroutineContext().ensureActive()
+            if (AppContext.currentAccount != account) break
+            var result = ecoFeeRecordRepository.saveReverseResult(settlements, month, null)
+            if (result == EcoFeeSaveResult.NEEDS_FLOW) {
+                if (AppContext.currentAccount != account) break
+                val profitData = computeMonthProfit(month.year, month.month)
+                currentCoroutineContext().ensureActive()
+                if (AppContext.currentAccount != account) break
+                if (isMonthClosed(month, today)) {
+                    ecoFeeRecordRepository.saveSnapshot(account, month, profitData)
+                }
+                result = ecoFeeRecordRepository.saveReverseResult(settlements, month, profitData)
             }
-            if (ecoFeeRecordRepository.saveReverseResult(accountKey, month, profitData, settlement)) {
-                month
-            } else {
-                null
-            }
+            if (result == EcoFeeSaveResult.SAVED) saved += month
         }
+        return saved
     }
 
     fun isSessionExpired(vararg states: NetworkState<*>): Boolean {

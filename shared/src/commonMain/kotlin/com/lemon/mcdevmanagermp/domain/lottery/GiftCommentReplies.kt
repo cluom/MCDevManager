@@ -99,7 +99,8 @@ class GiftCommentReplyBatch(
                 val skip = when {
                     previous?.status == GiftReplyStatus.SUCCESS || previous?.status == GiftReplyStatus.SKIPPED_EXISTING -> previous
                     comment == null || comment.uid != entry.uid || comment.iid != entry.itemId -> base.copy(status = GiftReplyStatus.SKIPPED_MISSING, note = "原评论不存在或身份不匹配")
-                    !comment.replyId.isNullOrBlank() && comment.replyId != "0" -> base.copy(status = GiftReplyStatus.SKIPPED_EXISTING, note = "源评论已有回复，未覆盖")
+                    comment.isReplied || (comment.replyId.isNotBlank() && comment.replyId != "0") ->
+                        base.copy(status = GiftReplyStatus.SKIPPED_EXISTING, note = "源评论已有回复，未覆盖")
                     previous?.status == GiftReplyStatus.RESERVED || previous?.status == GiftReplyStatus.UNCERTAIN -> previous.copy(status = GiftReplyStatus.UNCERTAIN, note = "上次结果待核对，未重复发送")
                     previous?.status == GiftReplyStatus.REJECTED && !retryRejected -> previous
                     else -> null
