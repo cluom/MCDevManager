@@ -48,13 +48,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material3.ripple
 import com.lemon.mcdevmanagermp.platform.BackHandler
-import com.lemon.mcdevmanagermp.ui.iconpack.Comment
-import com.lemon.mcdevmanagermp.ui.iconpack.Feedback
-import com.lemon.mcdevmanagermp.ui.iconpack.IconPack
+import androidx.compose.material.icons.filled.CardGiftcard
 import com.lemon.mcdevmanagermp.ui.pages.community.comment.CommentPage
 import com.lemon.mcdevmanagermp.ui.pages.community.feedback.FeedbackPage
 import com.lemon.mcdevmanagermp.ui.pages.community.lottery.GiftLotteryPage
+import com.lemon.mcdevmanagermp.ui.theme.AppMotion
 import com.lemon.mcdevmanagermp.ui.theme.LocalAppColors
 
 private enum class CommunitySubPage { List, Feedback, Comment, Lottery }
@@ -72,13 +76,7 @@ fun CommunityContent() {
     AnimatedContent(
         targetState = currentSubPage,
         transitionSpec = {
-            if (targetState == CommunitySubPage.List) {
-                (slideInHorizontally(tween(300)) { -it } + fadeIn(tween(300)))
-                    .togetherWith(slideOutHorizontally(tween(300)) { it } + fadeOut(tween(300)))
-            } else {
-                (slideInHorizontally(tween(300)) { it } + fadeIn(tween(300)))
-                    .togetherWith(slideOutHorizontally(tween(300)) { -it } + fadeOut(tween(300)))
-            }
+            AppMotion.sharedAxisX(forward = targetState != CommunitySubPage.List)
         },
         label = "community_subpage"
     ) { targetPage ->
@@ -140,7 +138,7 @@ private fun CommunityListPage(
 
         ) {
             CommunityItem(
-                icon = IconPack.Feedback,
+                icon = Icons.Filled.Feedback,
                 title = "玩家反馈",
                 subtitle = "查看和回复玩家的反馈意见",
                 onClick = onNavigateToFeedback
@@ -153,7 +151,7 @@ private fun CommunityListPage(
             )
 
             CommunityItem(
-                icon = IconPack.Comment,
+                icon = Icons.Filled.Forum,
                 title = "组件评论",
                 subtitle = "查看和回复玩家的组件评论",
                 onClick = onNavigateToComment
@@ -162,7 +160,7 @@ private fun CommunityListPage(
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant, thickness = 0.5.dp)
 
             CommunityItem(
-                icon = IconPack.Comment,
+                icon = Icons.Filled.CardGiftcard,
                 title = "条件抽奖",
                 subtitle = "筛选评论、按UID抽奖、已购补抽并导出赠送CSV",
                 onClick = onNavigateToLottery
@@ -190,7 +188,7 @@ private fun CommunityItem(
             .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(),
                 onClick = onClick
             )
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -199,14 +197,14 @@ private fun CommunityItem(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.primary.copy(alpha = 0.12f)),
+                .clip(MaterialTheme.shapes.small)
+                .background(colors.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = colors.primary,
+                tint = colors.onPrimaryContainer,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -218,7 +216,7 @@ private fun CommunityItem(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = colors.textColor
+                color = colors.onSurface
             )
             Text(
                 text = subtitle,
@@ -227,11 +225,11 @@ private fun CommunityItem(
             )
         }
 
-        Text(
-            text = "›",
-            fontSize = 20.sp,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp)
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(24.dp)
         )
     }
 }

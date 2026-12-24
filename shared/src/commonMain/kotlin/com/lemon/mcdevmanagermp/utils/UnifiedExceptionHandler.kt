@@ -7,6 +7,7 @@ import com.lemon.mcdevmanagermp.data.consts.LoginException
 import com.lemon.mcdevmanagermp.data.repository.SessionCookiePersistence
 import com.lemon.mcdevmanagermp.data.consts.NeteaseLoginException
 import com.lemon.mcdevmanagermp.data.consts.NetworkException
+import com.lemon.mcdevmanagermp.data.consts.SubmissionQuotaExceededException
 import com.lemon.mcdevmanagermp.data.consts.neteaseLoginErrorMessage
 import com.lemon.mcdevmanagermp.data.dto.netease.login.NeteaseLoginResult
 import com.lemon.mcdevmanagermp.data.vo.github.LatestReleaseVO
@@ -139,7 +140,17 @@ object UnifiedExceptionHandler {
 
             else -> {
                 Logger.e("$TAG: $errorMessage")
-                NetworkState.Error(errorMessage)
+                if (result.status.equals("fail", ignoreCase = true) &&
+                    result.used != null &&
+                    result.limit != null
+                ) {
+                    NetworkState.Error(
+                        errorMessage,
+                        SubmissionQuotaExceededException(result.used, result.limit, errorMessage)
+                    )
+                } else {
+                    NetworkState.Error(errorMessage)
+                }
             }
         }
     }

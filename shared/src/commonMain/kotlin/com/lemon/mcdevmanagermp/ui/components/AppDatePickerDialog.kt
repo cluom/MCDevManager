@@ -1,7 +1,6 @@
 package com.lemon.mcdevmanagermp.ui.components
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CalendarLocale
@@ -10,6 +9,7 @@ import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerFormatter
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,7 +17,6 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.lemon.mcdevmanagermp.ui.theme.LocalAppColors
@@ -98,8 +97,26 @@ fun AppDatePickerDialog(
         }
     )
 
+    val pickerColors = DatePickerDefaults.colors(
+        containerColor = colors.surfaceContainerHigh,
+        titleContentColor = colors.onSurfaceVariant,
+        headlineContentColor = colors.onSurface,
+        weekdayContentColor = colors.onSurface,
+        subheadContentColor = colors.onSurfaceVariant,
+        yearContentColor = colors.onSurfaceVariant,
+        currentYearContentColor = colors.primary,
+        selectedYearContentColor = colors.onPrimary,
+        selectedYearContainerColor = colors.primary,
+        dayContentColor = colors.onSurface,
+        selectedDayContentColor = colors.onPrimary,
+        selectedDayContainerColor = colors.primary,
+        todayContentColor = colors.primary,
+        todayDateBorderColor = colors.primary,
+    )
+
     DatePickerDialog(
         onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         confirmButton = {
             Button(
@@ -109,44 +126,29 @@ fun AppDatePickerDialog(
                     }
                     onDismiss()
                 },
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                ),
                 enabled = datePickerState.selectedDateMillis != null
             ) {
-                Text(
-                    text = "确定",
-                    color = colors.onPrimary,
-                    fontWeight = FontWeight.Medium
-                )
+                Text(text = "确定", style = MaterialTheme.typography.labelLarge)
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp)
-            ) {
+            TextButton(onClick = onDismiss) {
                 Text(
                     text = "取消",
+                    style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium
                 )
             }
         },
-        colors = DatePickerDefaults.colors(
-            containerColor = colors.surfaceContainerHigh,
-            titleContentColor = colors.textColor,
-            headlineContentColor = colors.textColor,
-            weekdayContentColor = colors.primary,
-            subheadContentColor = colors.onSurfaceVariant,
-            yearContentColor = colors.onSurfaceVariant,
-            currentYearContentColor = colors.primary,
-            selectedYearContentColor = colors.onPrimary,
-            selectedYearContainerColor = colors.primary,
-            selectedDayContentColor = colors.onPrimary
-        )
+        colors = pickerColors
     ) {
         DatePicker(
             state = datePickerState,
+            colors = pickerColors,
             dateFormatter = ChineseDatePickerFormatter,
             title = { Text("选择日期", Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) },
         )

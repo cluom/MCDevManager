@@ -5,6 +5,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +44,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,10 +55,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lemon.mcdevmanagermp.ui.iconpack.Filter
 import com.lemon.mcdevmanagermp.ui.iconpack.IconPack
 import com.lemon.mcdevmanagermp.ui.iconpack.Star
+import com.lemon.mcdevmanagermp.ui.theme.AppMotion
 import com.lemon.mcdevmanagermp.ui.theme.LocalAppColors
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
@@ -90,6 +96,9 @@ fun ModernFilterBar(
     isExpanded: Boolean,
     onToggleExpanded: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 12.dp,
+    verticalPadding: Dp = 6.dp,
+    maxExpandedHeight: Dp = 200.dp,
     expandedExtras: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalAppColors.current
@@ -97,7 +106,9 @@ fun ModernFilterBar(
     val focusManager = LocalFocusManager.current
 
     Card(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = colors.surface),
 
@@ -111,7 +122,9 @@ fun ModernFilterBar(
                     Text(
                         searchPlaceholder,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 leadingIcon = {
@@ -124,15 +137,12 @@ fun ModernFilterBar(
                 },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
-                        IconButton(
-                            onClick = { onSearchChange("") },
-                            modifier = Modifier.size(20.dp)
-                        ) {
+                        IconButton(onClick = { onSearchChange("") }) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "清除",
                                 tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -151,7 +161,7 @@ fun ModernFilterBar(
                 textStyle = MaterialTheme.typography.bodyMedium,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             )
 
             Spacer(Modifier.height(10.dp))
@@ -162,7 +172,7 @@ fun ModernFilterBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = IconPack.Filter,
+                    imageVector = Icons.Filled.Tune,
                     contentDescription = null,
                     tint = if (hasActiveFilters) colors.primary else colors.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
@@ -208,30 +218,30 @@ fun ModernFilterBar(
                     if (hasActiveFilters) {
                         Surface(
                             onClick = onClearAll,
-                            shape = RoundedCornerShape(8.dp),
-                            color = colors.error.copy(alpha = 0.1f),
+                            shape = MaterialTheme.shapes.small,
+                            color = colors.errorContainer,
                         ) {
                             Text(
                                 text = "清除",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.error,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onErrorContainer,
                                 fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                         Spacer(Modifier.width(4.dp))
                     }
-                    IconButton(
-                        onClick = onToggleExpanded,
-                        modifier = Modifier.size(28.dp)
-                    ) {
+                    val arrowRotation by animateFloatAsState(
+                        targetValue = if (isExpanded) 180f else 0f,
+                        animationSpec = AppMotion.standardFloatSpec(),
+                        label = "filterExpandArrow",
+                    )
+                    IconButton(onClick = onToggleExpanded) {
                         Icon(
                             imageVector = Icons.Filled.KeyboardArrowDown,
                             contentDescription = if (isExpanded) "收起" else "展开更多筛选",
                             tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp).rotate(
-                                if (isExpanded) 0f else 180f
-                            )
+                            modifier = Modifier.size(20.dp).rotate(arrowRotation)
                         )
                     }
                 }
@@ -244,9 +254,13 @@ fun ModernFilterBar(
                 exit = shrinkVertically() + fadeOut()
             ) {
                 Column(
-                    modifier = Modifier
-                        .heightIn(max = 200.dp)
-                        .verticalScroll(rememberScrollState())
+                    modifier = if (maxExpandedHeight != Dp.Unspecified) {
+                        Modifier
+                            .heightIn(max = maxExpandedHeight)
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    }
                 ) {
                     Spacer(Modifier.height(10.dp))
                     HorizontalDivider(color = colors.outlineVariant, thickness = 0.5.dp)
@@ -391,7 +405,7 @@ fun StarChipGroup(
                     ) {
                         repeat(star) {
                             Icon(
-                                imageVector = IconPack.Star,
+                                imageVector = Icons.Filled.Star,
                                 contentDescription = null,
                                 tint = if (isSelected) starColor else starColor.copy(alpha = 0.5f),
                                 modifier = Modifier.size(12.dp)
