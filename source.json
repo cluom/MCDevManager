@@ -17,6 +17,16 @@
       "category": "developer",
       "versions": [
         {
+          "version": "1.2.15",
+          "buildVersion": "20",
+          "minOSVersion": "18.2",
+          "size": 37182239,
+          "date": "2026-12-27T10:11:40Z",
+          "downloadURL": "https://github.com/cluom/MCDevManager/releases/download/altstore-ios-52093050526/MCDevManager-1.2.15.1-20.ipa",
+          "localizedDescription": "• 更新界面、主题色和动效，优化不同屏幕宽度下的反馈、评论和作品管理。\n• 新增作品首次提审额度提示，完善 PE 轮播图申请，修复标签输入失焦及折扣活动空数据报错。\n• 保留中文日期、条件抽奖、收益分账、小组件和 AltStore/SideStore 更新入口。",
+          "marketingVersion": "1.2.15.1"
+        },
+        {
           "version": "1.2.13",
           "buildVersion": "17",
           "minOSVersion": "18.2",
