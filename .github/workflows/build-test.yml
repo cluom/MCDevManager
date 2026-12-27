@@ -45,7 +45,7 @@ jobs:
   # macOS — DMG
   # ============================================================
   macos:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -147,7 +147,7 @@ jobs:
   # iOS — 未签名 IPA（用户自行通过 Sideloadly/AltStore 签名）
   # ============================================================
   ios:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 

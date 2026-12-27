@@ -57,7 +57,8 @@ jobs:
   ios:
     needs: prepare-release
     if: ${{ !cancelled() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') }}
-    runs-on: macos-latest
+    # 固定 Intel 构建机，避开 ARM 队列；目标仍是 iPhone arm64 真机。
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
